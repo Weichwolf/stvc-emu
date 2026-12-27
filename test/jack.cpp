@@ -55,19 +55,23 @@ float *samples(jack_port_t *port, Frames size) noexcept {
   return static_cast<float *>(jack_port_get_buffer(port, size));
 }
 
+enum class Pattern : std::uint8_t { single, stress, sweep };
+
 struct Probe {
-  Probe(unsigned seconds, bool stress)
+  Probe(unsigned seconds, Pattern pattern)
       : frames(seconds * rate),
         release(int(frames) - rate),
-        first_key(stress ? 36 : 60),
-        last_key(stress ? 84 : 60),
-        control_interval(stress ? 32 : 221),
+        first_key(pattern == Pattern::single ? 60 : 36),
+        last_key(pattern == Pattern::single ? 60 : 84),
+        control_interval(pattern == Pattern::single ? 221 : 32),
+        sweep(pattern == Pattern::sweep),
         capture(std::size_t(frames) * 2) {}
 
   const unsigned frames;
   const int release;
   const unsigned first_key, last_key;
   const int control_interval;
+  const bool sweep;
   std::vector<float> capture;
   std::atomic<Frames> start{};
   std::atomic<bool> failure{}, finished{};
@@ -94,13 +98,17 @@ struct Probe {
         probe.failure = true;
       }
     };
+    auto keys = [&](int at, bool down) {
+      if (at < time || at >= time + int(count)) { return; }
+      for (unsigned key = probe.first_key; key <= probe.last_key; ++key) {
+        packet(
+            at,
+            {std::uint8_t(down ? 0x90 : 0x80), std::uint8_t(key), std::uint8_t(down ? 100 : 64)});
+      }
+    };
     packet(0, {0xf0, 0x7e, 0x7f, 6, 1, 0xf7});
     packet(rate / 10, {0xc0, 42});
-    if (time <= rate / 4 && time + int(count) > rate / 4) {
-      for (unsigned key = probe.first_key; key <= probe.last_key; ++key) {
-        packet(rate / 4, {0x90, std::uint8_t(key), 100});
-      }
-    }
+    keys(rate / 4, true);
     // Long tests add modulation changes during sustained input. Keep the
     // three-second smoke test limited to the single note and identity request.
     if (probe.release > 2 * rate && time + int(count) > rate && time < probe.release) {
@@ -108,14 +116,22 @@ struct Probe {
       int index = std::max(0, (time - rate + spacing - 1) / spacing);
       for (int at = rate + index * spacing; at < time + int(count) && at < probe.release;
            at += spacing, ++index) {
+        // Switch with all keys down. A stride of 13 visits each of 51 slots,
+        // moving in and out of the vocoder bank throughout the run.
+        if (probe.sweep && index >= 1024) {
+          const int phase = index % 1024;
+          if (!phase) {
+            packet(at, {0xc0, std::uint8_t((42 + 13 * (index / 1024)) % 51)});
+          } else if (phase == 128 && at + 64 * spacing < probe.release) {
+            keys(at, false);
+          } else if (phase == 192) {
+            keys(at, true);
+          }
+        }
         packet(at, {0xb0, 1, std::uint8_t(index & 127)});
       }
     }
-    if (time <= probe.release && time + int(count) > probe.release) {
-      for (unsigned key = probe.first_key; key <= probe.last_key; ++key) {
-        packet(probe.release, {0x80, std::uint8_t(key), 64});
-      }
-    }
+    keys(probe.release, false);
     for (unsigned j = 0; j < count; ++j) {
       const auto position = time + int(j);
       if (position >= rate && position < probe.release) {
@@ -212,17 +228,21 @@ int main(int argc, char **argv) {
     // Read the environment before constructing either JACK client.
     // NOLINTNEXTLINE(concurrency-mt-unsafe)
     const char *server = std::getenv("JACK_DEFAULT_SERVER");
-    const bool stress = argc == 5 && std::string_view(argv[4]) == "--stress";
-    check((argc == 4 || stress) && server && std::string_view(server).starts_with("stvc-") &&
-              std::string_view(server) == argv[1],
+    Pattern pattern = Pattern::single;
+    if (argc == 5 && std::string_view(argv[4]) == "--stress") { pattern = Pattern::stress; }
+    if (argc == 5 && std::string_view(argv[4]) == "--sweep") { pattern = Pattern::sweep; }
+    check((argc == 4 || pattern != Pattern::single) && server &&
+              std::string_view(server).starts_with("stvc-") && std::string_view(server) == argv[1],
           "run through tools/jack_check.py");
     unsigned seconds = 0;
     auto end = argv[2] + std::string_view(argv[2]).size();
     auto result = std::from_chars(argv[2], end, seconds);
     check(result.ec == std::errc{} && result.ptr == end && seconds >= 3 && seconds <= 120,
           "use 3..120 seconds");
-    check(!stress || seconds > 3, "the stress run needs at least four seconds");
-    Probe test(seconds, stress);
+    check(pattern != Pattern::stress || seconds > 3, "the stress run needs at least four seconds");
+    check(pattern != Pattern::sweep || seconds >= 40,
+          "the program sweep needs at least 40 seconds");
+    Probe test(seconds, pattern);
     test.run(argv[3]);
     return 0;
   } catch (const std::exception &e) {

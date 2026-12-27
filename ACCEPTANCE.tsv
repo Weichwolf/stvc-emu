@@ -16,6 +16,6 @@ REPLAY	Compare registers, selected SRAM and all PCM with Unicorn for 612 complet
 OFFLINE	All 51 slots at 60 s with 49 keys, deterministic microphone, unchanged PCM and at least 4x rendering	tools/offline_bench.py	passed	untested	not_applicable
 LIVE-CA	600 s USB, software panel and muted device, no losses or differences	tools/live_check.py --backend coreaudio	passed	not_applicable	not_applicable
 LIVE-JACK	600 s DIN, software panel and muted JACK, no losses or differences	tools/live_check.py --backend dummy	passed	untested	not_applicable
-FULL-DUPLEX	Two unmuted JACK runs of 120 s each, regular and dense MIDI, identity and bitwise stereo output comparison	tools/jack_check.py	passed	untested	not_applicable
+FULL-DUPLEX	Three 120 s JACK runs with regular MIDI, dense modulation and a 51-slot sweep, identity and bitwise stereo output comparison	tools/jack_check.py	passed	untested	not_applicable
 COREMIDI	Bidirectional CoreMIDI loopback including 1024-byte SysEx	stvc-coremidi-check	passed	not_applicable	not_applicable
 ELECTRICAL	Analog response, real key scan timing, physical output latency and levels	Requires a physical instrument and calibrated capture	out_of_scope	out_of_scope	untested

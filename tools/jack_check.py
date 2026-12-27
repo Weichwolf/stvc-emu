@@ -18,7 +18,7 @@ from live_check import dummy_jack
 from offline_bench import RATE, vlq
 
 
-def signal_files(root, seconds, prefix, stress):
+def signal_files(root, seconds, prefix, pattern):
     """Reconstruct the independent source's events and floating point input."""
     release = (seconds - 1) * RATE
     track = bytearray()
@@ -33,13 +33,35 @@ def signal_files(root, seconds, prefix, stress):
     # At the standard initial tempo each tick is exactly one guest frame.
     event(0, [0xF0, 5, 0x7E, 0x7F, 6, 1, 0xF7])
     event(RATE // 10, [0xC0, 42])
-    notes = range(36, 85) if stress else [60]
-    spacing = 32 if stress else 221
+    notes = range(36, 85) if pattern else [60]
+    spacing = 32 if pattern else 221
+    incoming = 8 + 6 * len(notes)
     for note in notes:
         event(RATE // 4, [0x90, note, 100])
+    bursts = {}
+    if pattern == "sweep":
+        # Plan the bursts in absolute frames, independently of JACK periods.
+        slots = {42}
+        switches = range(RATE + 32768, release, 32768)
+        for i, t in enumerate(switches, 1):
+            slot = (42 + 13 * i) % 51
+            slots.add(slot)
+            bursts[t] = [[0xC0, slot]]
+            if t + 6144 < release:
+                bursts[t + 4096] = [[0x80, note, 64] for note in notes]
+                bursts[t + 6144] = [[0x90, note, 100] for note in notes]
+        if slots != set(range(51)):
+            raise ValueError("incomplete program sweep")
+        print(f"program_changes={1 + len(switches)} distinct_slots={len(slots)}")
     if seconds > 3:
         for i, t in enumerate(range(RATE, release, spacing)):
+            for message in bursts.pop(t, ()):
+                event(t, message)
+                incoming += len(message)
             event(t, [0xB0, 1, i & 127])
+            incoming += 3
+    if bursts:
+        raise ValueError("burst outside the modulation timeline")
     for note in notes:
         event(release, [0x80, note, 64])
     event(seconds * RATE, [0xFF, 0x2F, 0])
@@ -77,8 +99,7 @@ def signal_files(root, seconds, prefix, stress):
                 block.append(signed / 2**33)
             file.write(block.tobytes())
 
-    changes = len(range(RATE, release, spacing)) if seconds > 3 else 0
-    return 8 + 6 * len(notes) + 3 * changes
+    return incoming
 
 
 def compare(root, common, args, origin, session):
@@ -88,7 +109,7 @@ def compare(root, common, args, origin, session):
     lead = (origin - first) % 2**32
     if lead > 10 * RATE or first >= 2**32:
         raise RuntimeError("no common JACK timeline")
-    expected_rx = signal_files(root, seconds, lead + queue, args.stress)
+    expected_rx = signal_files(root, seconds, lead + queue, args.pattern)
     received = int(re.search(r"rx=(\d+)", session)[1])
     if received != expected_rx:
         raise RuntimeError(f"received {received} of {expected_rx} input bytes")
@@ -177,7 +198,7 @@ def exercise(args, root, name, env):
                     name,
                     str(args.seconds),
                     root / "capture.f32",
-                    *(["--stress"] if args.stress else []),
+                    *([f"--{args.pattern}"] if args.pattern else []),
                 ],
                 check=True,
                 text=True,
@@ -214,14 +235,26 @@ def main():
     parser.add_argument("--seconds", type=int, default=3)
     parser.add_argument("--buffer", type=int, default=512)
     parser.add_argument("--display", action="store_true")
-    parser.add_argument(
+    patterns = parser.add_mutually_exclusive_group()
+    patterns.add_argument(
         "--stress",
-        action="store_true",
+        action="store_const",
+        dest="pattern",
+        const="stress",
         help="Hold 49 keys and send one modulation change every 32 frames",
     )
+    patterns.add_argument(
+        "--sweep",
+        action="store_const",
+        dest="pattern",
+        const="sweep",
+        help="Add all 51 programs and repeated key bursts to the stress input",
+    )
     args = parser.parse_args()
-    if args.stress and args.seconds < 4:
+    if args.pattern == "stress" and args.seconds < 4:
         parser.error("use at least four seconds with --stress")
+    if args.pattern == "sweep" and args.seconds < 40:
+        parser.error("use at least 40 seconds with --sweep")
     if not 16 <= args.period <= 8192 or not 3 <= args.seconds <= 120:
         parser.error("use 16..8192 frames and 3..120 seconds")
     if sys.byteorder != "little" or array.array("f").itemsize != 4:

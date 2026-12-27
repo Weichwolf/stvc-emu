@@ -169,6 +169,26 @@ separately from missing PCM and reports the longest CoreAudio callback
 and the frame count at the first notification. A full queue does not
 guarantee that the host scheduled the device in time.
 
+### Concurrent playback and rendering
+
+For a repeat with a clean release build, start both commands above in
+separate terminals. Wait for both to report `Muted live test`, then run
+the 51-slot offline benchmark with `--minimum-process 4` in a third
+terminal. All 51 processes finished within the overlap of the two live
+tests. The full sweep took 497 seconds. All PCM and guest instruction
+checks passed. The minimum render speed was 5.612× and the median was
+7.654×. Counting warm startup and shutdown, the minimum was 4.718×
+and the median was 6.564×. The slowest slot was 17 in this run.
+
+Each live session compared 26,460,000 stereo frames. Neither session
+reported any differences, missing data, device overloads or disconnects.
+The longest CoreAudio client callback was 0.0449 ms.
+
+| Device | Callbacks | Minimum queued frames | Longest 128-frame production |
+| --- | ---: | ---: | ---: |
+| CoreAudio at 48 kHz | 56,250 | 428 | 2.061 ms |
+| JACK at 44.1 kHz | 413,440 | 384 | 1.057 ms |
+
 ### Real audio and MIDI between clients
 
 ~~~sh
@@ -176,6 +196,8 @@ SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
   python3 tools/jack_check.py --period 64 --display --seconds 120
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
   python3 tools/jack_check.py --period 64 --display --seconds 120 --stress
+SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
+  python3 tools/jack_check.py --period 64 --display --seconds 120 --sweep
 build/release/stvc-coremidi-check
 ~~~
 
@@ -200,6 +222,19 @@ or drops. The first nonzero output sample arrived 704 frames (15.96 ms)
 after the test input began in this run. The carrier keys had already
 been held for 750 ms. This measures the digital vocoder path including
 buffering and analysis. Its block alignment can vary between runs.
+
+The third test switches programs under the same continuous modulation
+load. It starts on slot 42. Every 32,768 frames it steps by 13 modulo 51
+with all keys held, releases the 49 keys 4,096 frames later and plays
+them again after another 2,048 frames. The JACK source schedules the
+bursts by modulation event number. The offline check constructs the
+corresponding messages on an absolute frame timeline and checks that
+it covers every slot. In 120 seconds the source sent 159 program
+changes, 158 key retriggers of 49 notes each and 162,619 modulation
+messages. All 534,927 input MIDI bytes reached the guest. It returned
+18 bytes including the identity response. The minimum remaining queue
+was 384 frames, and the longest production block took 0.877 ms.
+All 5,292,000 stereo frames matched without any loss or device errors.
 
 The macOS-only CoreMIDI check uses private endpoints to exchange channel
 messages, clock and SysEx up to 1,024 bytes in both directions.
