@@ -1,0 +1,21 @@
+id	coverage	reproduction	macos_arm64	linux_x86_64	physical_stvc
+UPDATE	SHA-256 for ZIP, MIDI, image and loader, 1128 SysEx pages, payload checksums and padding	stvc-prepare	passed	untested	not_applicable
+AOT	Compile all declared code intervals through armv7::core, bind native exports and reopen objects	stvc-prepare twice	passed	untested	not_applicable
+BUS	Flash lock, programming, erasure, NVIC, UART, ADC, scan and circular DMA	device	passed	untested	untested
+FILES	SMF event order and timing, WAV formats, state file validation, malformed inputs	host	passed	untested	not_applicable
+TRANSPORT	Queue concurrency, rollback, underrun accounting, USB-MIDI, messages and UMP	transport	passed	untested	not_applicable
+PANEL	SDL input, octave return, all sliders and switches, keyboard and pedal release	panel	passed	untested	untested
+BOOT	Original loader to application, codec enable and DMA start, DIN and USB warm-up	firmware	passed	untested	untested
+VOICE	DIN program selection and onset, mixed strings group during program change, stereo PCM and full SRAM regression	firmware	passed	untested	untested
+CONTACTS	First contact history, key press and release, pedal polarity, octave selector history and LEDs	firmware	passed	untested	untested
+USB	Guest enumeration, version reply, note and burst ordering, locked descriptor store	firmware	passed	untested	untested
+USER	SysEx validation, sound and delayed global setting save and reboot, partial edit at compaction cutoff	firmware	passed	untested	untested
+VOCODER	Silent, microphone and line inputs, swapped speech source and separate keyless carrier	firmware	passed	untested	untested
+FREEZE	Capture, hold, store, verify both overlapping regions, reboot and recall without input	firmware	passed	untested	untested
+REPLAY	Compare registers, selected SRAM and all PCM with Unicorn for 612 complete calls	stvc-replay-test --all	passed	untested	not_applicable
+OFFLINE	All 51 slots at 60 s with 49 keys, deterministic microphone, unchanged PCM and at least 4x rendering	tools/offline_bench.py	passed	untested	not_applicable
+LIVE-CA	600 s USB, software panel and muted device, no losses or differences	tools/live_check.py --backend coreaudio	passed	not_applicable	not_applicable
+LIVE-JACK	600 s DIN, software panel and muted JACK, no losses or differences	tools/live_check.py --backend dummy	passed	untested	not_applicable
+FULL-DUPLEX	Two unmuted JACK runs of 120 s each, regular and dense MIDI, identity and bitwise stereo output comparison	tools/jack_check.py	passed	untested	not_applicable
+COREMIDI	Bidirectional CoreMIDI loopback including 1024-byte SysEx	stvc-coremidi-check	passed	not_applicable	not_applicable
+ELECTRICAL	Analog response, real key scan timing, physical output latency and levels	Requires a physical instrument and calibrated capture	out_of_scope	out_of_scope	untested
