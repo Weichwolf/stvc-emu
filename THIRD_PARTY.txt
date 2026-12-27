@@ -1,0 +1,31 @@
+The emulator is GPL-3.0-only. See LICENSE.
+
+The independent ARMv7E-M core is fetched as source at
+https://github.com/Weichwolf/armv7/commit/520f1c4dbd9c5ab2f26315fbca061ef295962ed6
+GPL-3.0-only. Its own LICENSE and THIRD_PARTY.txt apply. The build presets,
+LLVM CMake support and formatting follow this core and its predecessors.
+The VM follows the instrument conventions of Weichwolf/blofeld-emu
+92f699f27aabe1c1b034c7702e7319c12d699e62 (GPL-3.0-only).
+
+LLVM 19, LLVM Project contributors, Apache-2.0 WITH LLVM-exception.
+https://llvm.org/LICENSE.txt
+The Darwin build adapts the aligned storage fix from llvm-project
+6a5dd04013a1442ed4c5861216c8c67a81f37ed0 in a build-local header.
+
+Optional dependencies are linked from host packages.
+JACK client library, JACK contributors, LGPL-2.1-or-later.
+https://jackaudio.org/
+SDL3 and SDL3_ttf, Sam Lantinga and contributors, zlib license.
+https://github.com/libsdl-org/SDL/blob/main/LICENSE.txt
+https://github.com/libsdl-org/SDL_ttf/blob/main/LICENSE.txt
+macOS builds use Apple's AudioToolbox, CoreAudio, CoreFoundation and
+CoreMIDI system frameworks. The panel uses a locally installed font.
+
+The optional replay test uses a local Unicorn Engine installation.
+https://github.com/unicorn-engine/unicorn
+See its COPYING and constituent licenses. The player does not link Unicorn.
+
+The firmware, stored sounds and product names belong to their respective
+owners and retain their own terms. No firmware or compiled guest artifacts
+are distributed by this project. This independent project is unaffiliated
+with Waldorf.
